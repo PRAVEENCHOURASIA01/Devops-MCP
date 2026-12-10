@@ -31,6 +31,15 @@ DEMO_COMMITS = (
     ("Add text statistics functions with tests", ("src", "tests"), "2026-01-06T09:00"),
 )
 EXPECTED_COUNTS = {"tools": 10, "resources": 3, "prompts": 2}
+COPY_IGNORED_PATTERNS = (
+    "__pycache__",
+    "*.pyc",
+    ".*_cache",
+    ".venv",
+    ".DS_Store",
+    "Thumbs.db",
+    ".env",
+)
 
 
 class DemoReport:
@@ -86,7 +95,7 @@ def prepare_workspace(parent: Path) -> Path:
             "The bundled sample project was not found. Run the demo from a source checkout.",
         )
     project = parent / "sample_project"
-    ignored = shutil.ignore_patterns("__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache")
+    ignored = shutil.ignore_patterns(*COPY_IGNORED_PATTERNS)
     shutil.copytree(SAMPLE_PROJECT_DIR, project, ignore=ignored)
     (project / ".env").write_text(f"{PLACEHOLDER_ENV_LINE}\n")
     run_demo_git(project, ["init", "-q", "-b", "main"])

@@ -14,8 +14,12 @@ AI host (Claude Desktop, VS Code, ...)  ──MCP over stdio──▶  devops-mc
 ## Contents
 
 - [Why this exists](#why-this-exists)
+- [Scope and non-goals](#scope-and-non-goals)
+- [Architecture](#architecture)
+- [Technology stack](#technology-stack)
 - [What it exposes](#what-it-exposes)
 - [Quick start](#quick-start)
+- [Example tool calls](#example-tool-calls)
 - [Connecting an MCP host](#connecting-an-mcp-host)
 - [Configuration](#configuration)
 - [Security model in one minute](#security-model-in-one-minute)
@@ -23,6 +27,7 @@ AI host (Claude Desktop, VS Code, ...)  ──MCP over stdio──▶  devops-mc
 - [Development](#development)
 - [What has and has not been verified](#what-has-and-has-not-been-verified)
 - [Limitations](#limitations)
+- [Roadmap](#roadmap)
 - [Documentation](#documentation)
 
 ## Why this exists
@@ -39,6 +44,60 @@ sits between those extremes:
   ask for confirmation. Only `git` and `python -m pytest` are ever started, never through a shell.
 - **Facts separate from opinions.** The health report lists observed facts and heuristic
   recommendations in separate fields, so a model cannot pass off a guess as a measurement.
+
+## Scope and non-goals
+
+In scope: reading and analysing one Python-oriented project, inspecting its Git state, and running
+its pytest suite under controls.
+
+Not in scope, by design:
+
+- Editing files, committing, or pushing. The server cannot change the project.
+- Running arbitrary commands, installing packages, or making network requests.
+- Acting as an autonomous agent. The host's model decides what to call; this server only answers.
+- Serving several projects or several users from one process.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Host["MCP host<br/>Claude Desktop, VS Code,<br/>or the demo client"]
+    subgraph Server["devops-mcp (one process, one project)"]
+        SDK["MCP Python SDK<br/>MCPServer"]
+        Adapters["tools / resources / prompts"]
+        Services["services"]
+        Guard["PathGuard"]
+        Runner["ProcessRunner<br/>git, python -m pytest"]
+    end
+    Project[("Project directory")]
+
+    Host <-->|"JSON-RPC over stdio"| SDK
+    SDK --> Adapters --> Services
+    Services --> Guard --> Project
+    Services --> Runner --> Project
+```
+
+The SDK handles the protocol. Adapters declare bounded inputs and convert errors. Services hold the
+logic and never import MCP. Every path from a caller goes through `PathGuard`, and every subprocess
+through `ProcessRunner`. Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Technology stack
+
+| Component | Used for |
+| --- | --- |
+| Python 3.11+ | Language; tested on 3.11, 3.12, 3.13 |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) 2.3 | Protocol, transports, schema generation |
+| Pydantic 2 | Settings validation, tool input bounds, output models |
+| `packaging` | Parsing requirement strings (PEP 508) |
+| `tomllib` (standard library) | Reading `pyproject.toml` |
+| Git CLI | Status, log, and diff, run through `ProcessRunner` |
+| pytest | The test runner the server can execute, and this project's own tests |
+| uv | Python installation, environments, lockfile |
+| Ruff, mypy (strict) | Linting, formatting, type checking |
+| GitHub Actions | CI on Ubuntu and macOS |
+
+No database, cache, container, cloud service, or LLM API is involved. The language model lives in
+the host application.
 
 ## What it exposes
 
@@ -82,7 +141,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) and `git`. uv installs a suitable
 you do not have one.
 
 ```bash
-git clone <repository-url> devops-mcp
+git clone https://github.com/PRAVEENCHOURASIA01/Devops-MCP.git devops-mcp
 cd devops-mcp
 uv sync
 uv run devops-mcp demo
@@ -102,6 +161,60 @@ uv run devops-mcp serve --project-root /path/to/your/project
 The process then waits for an MCP client on stdin. Logs go to stderr, because stdout carries the
 protocol.
 
+## Example tool calls
+
+These are real results from the demo project (after the demo introduces its bug), recorded through
+the SDK's stdio client. In a host, the model makes these calls; you ask in plain language.
+
+**`search_codebase`** with `{"query": "most_common", "extensions": ["py"]}`:
+
+```json
+{
+  "query": "most_common",
+  "case_sensitive": false,
+  "extensions": [".py"],
+  "matches": [
+    {
+      "path": "src/textstats/core.py",
+      "line_number": 20,
+      "line": "    return counts.most_common(n - 1)",
+      "line_truncated": false
+    }
+  ],
+  "files_scanned": 3,
+  "files_skipped_unreadable": 0,
+  "truncated": false
+}
+```
+
+**`run_project_tests`** with `{"timeout_seconds": 60}` (stdout shortened):
+
+```json
+{
+  "executed_subprocess": true,
+  "command": ["python", "-m", "pytest", "-q", "-rfE", "--color=no", "-p", "no:cacheprovider"],
+  "status": "failed",
+  "exit_code": 1,
+  "duration_seconds": 0.57,
+  "timeout_seconds": 60.0,
+  "counts": {"passed": 4, "failed": 1, "errors": 0, "skipped": 0, "xfailed": 0, "xpassed": 0, "deselected": 0},
+  "summary_line": "1 failed, 4 passed in 0.02s",
+  "stdout": "..F..    [100%]\n=================================== FAILURES ===...",
+  "stderr": "",
+  "stdout_truncated": false,
+  "stderr_truncated": false
+}
+```
+
+**`read_project_file`** with `{"path": ".env"}` returns an error result (`isError: true`):
+
+```text
+Error executing tool read_project_file: PATH_BLOCKED: Path '.env' matches a blocked pattern such as secrets or version-control internals.
+```
+
+Every tool, with inputs and outputs: [docs/TOOL_REFERENCE.md](docs/TOOL_REFERENCE.md). The demo
+output for all of them: [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
+
 ## Connecting an MCP host
 
 Generate a configuration entry that uses the absolute path of this environment's Python, so the host
@@ -109,6 +222,19 @@ does not need `uv` on its `PATH`:
 
 ```bash
 uv run devops-mcp client-config --project-root /path/to/your/project
+```
+
+Example output for Claude Desktop, to merge into `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "devops-mcp": {
+      "command": "/Users/you/devops-mcp/.venv/bin/python",
+      "args": ["-m", "devops_mcp", "serve", "--project-root", "/path/to/your/project"]
+    }
+  }
+}
 ```
 
 `--client` accepts `claude-desktop` (default), `vscode`, or `claude-code`. Host setup was **not**
@@ -243,11 +369,23 @@ Ubuntu and macOS with Python 3.11 and 3.13. See [CONTRIBUTING.md](CONTRIBUTING.m
 - Git LFS and other filter drivers are disabled for the Git commands the server runs, so diffs show
   pointer files rather than smudged content.
 
+## Roadmap
+
+Ideas, not commitments. None of these are implemented.
+
+- Optional container-based test execution with no network, for untrusted projects.
+- Content-based secret detection in addition to name-based blocking.
+- Dependency parsing for `package.json`, `go.mod`, and `Cargo.toml`.
+- Progress notifications during long test runs.
+- Verified setup guides for specific MCP hosts, once tested.
+- Windows support, which needs a replacement for process-group handling and `O_NOFOLLOW`.
+
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, request flow, module responsibilities |
+| [ENGINEERING_REPORT.md](docs/ENGINEERING_REPORT.md) | Problem, goals, decisions, lifecycles, limitations, and production gaps in one place |
 | [MCP_PROTOCOL.md](docs/MCP_PROTOCOL.md) | MCP concepts with captured wire messages from this server |
 | [TOOL_REFERENCE.md](docs/TOOL_REFERENCE.md) | Every tool, resource, and prompt in detail |
 | [SECURITY.md](docs/SECURITY.md) | Threat model, controls, audit findings, residual risk |

@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -42,3 +43,20 @@ def test_missing_sample_project_reports_setup_failure(
 def test_bundled_sample_contains_the_line_the_demo_breaks() -> None:
     source = (demo.SAMPLE_PROJECT_DIR / demo.REGRESSION_FILE).read_text()
     assert source.count(demo.REGRESSION_ORIGINAL) == 1
+
+
+def test_demo_history_is_deterministic_despite_local_junk(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sample = tmp_path / "sample"
+    shutil.copytree(demo.SAMPLE_PROJECT_DIR, sample)
+    for junk in (".DS_Store", "src/.DS_Store", ".ruff_cache/x", "src/textstats/__pycache__/a.pyc"):
+        target = sample / junk
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"junk")
+    monkeypatch.setattr(demo, "SAMPLE_PROJECT_DIR", sample)
+    project = demo.prepare_workspace(tmp_path / "workspace")
+    log = subprocess.run(
+        ["git", "log", "--format=%h"], cwd=project, capture_output=True, text=True, check=True
+    )
+    assert log.stdout.split() == ["2afef8f", "9933201"]

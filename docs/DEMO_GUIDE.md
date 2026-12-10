@@ -23,7 +23,7 @@ No Docker, database, cloud account, API key, or network access is needed after i
 ## 1. One-command terminal demo
 
 ```bash
-git clone <your-fork-url> devops-mcp
+git clone https://github.com/PRAVEENCHOURASIA01/Devops-MCP.git devops-mcp
 cd devops-mcp
 uv sync
 uv run devops-mcp demo

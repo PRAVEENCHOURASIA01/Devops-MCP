@@ -32,3 +32,8 @@ def context(make_context: ContextFactory) -> ServiceContext:
 @pytest.fixture
 def git_repo(project_root: Path) -> GitRepo:
     return GitRepo(project_root).init()
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"

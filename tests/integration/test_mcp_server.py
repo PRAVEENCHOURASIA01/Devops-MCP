@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from mcp import Client
+from mcp.shared.exceptions import MCPError
 from mcp.types import TextContent, TextResourceContents
 
 from devops_mcp.config import ServerSettings
@@ -211,3 +212,12 @@ async def test_prompts_render_guidance_that_names_real_tools(client: Client) -> 
     review_content = review.messages[0].content
     assert isinstance(review_content, TextContent)
     assert "Give extra attention to: testing" in review_content.text
+
+
+async def test_resource_failure_becomes_protocol_error_with_code(project_root: Path) -> None:
+    server = create_server(ServerSettings(project_root=project_root))
+    project_root.rmdir()
+    async with Client(server) as connected:
+        with pytest.raises(MCPError) as captured:
+            await connected.read_resource("project://overview")
+    assert "PATH_NOT_FOUND" in str(captured.value)

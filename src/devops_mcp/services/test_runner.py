@@ -3,7 +3,6 @@ import re
 from devops_mcp.errors import DevOpsMCPError, ErrorCode
 from devops_mcp.models import PytestCounts, PytestRunResult, PytestStatus
 from devops_mcp.services.context import ServiceContext
-from devops_mcp.services.process import truncate_text
 
 PYTEST_ARGUMENTS = ("-m", "pytest", "-q", "-rfE", "--color=no", "-p", "no:cacheprovider")
 PYTEST_ENVIRONMENT = {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"}
@@ -62,14 +61,28 @@ def run_project_tests(
         target = context.guard.resolve(test_path)
         arguments.append(str(target))
         display_command.append(context.guard.relative(target))
-    result = context.runner.run(
-        "python",
-        arguments,
-        cwd=context.guard.root,
-        timeout_seconds=timeout,
-        environment_overrides=PYTEST_ENVIRONMENT,
-    )
-    if not result.timed_out and result.exit_code == 1 and MISSING_PYTEST_MARKER in result.stderr:
+    if not context.test_run_lock.acquire(blocking=False):
+        raise DevOpsMCPError(
+            ErrorCode.TEST_RUN_IN_PROGRESS,
+            "Another test run is already in progress; wait for it to finish.",
+        )
+    try:
+        result = context.runner.run(
+            "python",
+            arguments,
+            cwd=context.guard.root,
+            timeout_seconds=timeout,
+            capture_limit_bytes=context.settings.max_process_output_bytes,
+            keep="tail",
+            environment_overrides=PYTEST_ENVIRONMENT,
+        )
+    finally:
+        context.test_run_lock.release()
+    if (
+        not result.timed_out
+        and result.exit_code == 1
+        and MISSING_PYTEST_MARKER in result.stderr.text
+    ):
         raise DevOpsMCPError(
             ErrorCode.PYTEST_NOT_AVAILABLE,
             "pytest is not installed for the configured Python interpreter. Install it in the "
@@ -79,10 +92,8 @@ def run_project_tests(
         status: PytestStatus = "timed_out"
     else:
         status = STATUS_BY_EXIT_CODE.get(result.exit_code, "internal_error")
-    output_limit = context.settings.max_process_output_bytes
-    stdout = truncate_text(result.stdout, output_limit, keep="tail")
-    stderr = truncate_text(result.stderr, output_limit, keep="tail")
-    summary_line = find_summary_line(result.stdout)
+    stdout, stderr = result.stdout, result.stderr
+    summary_line = find_summary_line(stdout.text)
     return PytestRunResult(
         command=display_command,
         status=status,

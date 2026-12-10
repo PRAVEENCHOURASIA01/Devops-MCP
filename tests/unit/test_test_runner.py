@@ -147,3 +147,11 @@ def test_summary_parser_handles_mixed_outcomes() -> None:
     assert counts is not None
     assert (counts.failed, counts.passed, counts.skipped, counts.errors) == (1, 2, 1, 3)
     assert parse_counts(None) is None
+
+
+def test_concurrent_test_runs_are_refused(context: ServiceContext, project_root: Path) -> None:
+    write_files(project_root, {"tests/test_ok.py": PASSING_TEST})
+    with context.test_run_lock:
+        error = expect_code(ErrorCode.TEST_RUN_IN_PROGRESS, context)
+    assert "already in progress" in error.message
+    assert run_project_tests(context).status == "passed"

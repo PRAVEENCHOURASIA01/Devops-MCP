@@ -128,3 +128,12 @@ def test_oversized_dependency_file_is_unreadable(
     assert source.status == "unreadable"
     assert source.error is not None
     assert source.error.startswith("FILE_TOO_LARGE")
+
+
+def test_symlinked_requirements_directory_outside_root_is_ignored(
+    context: ServiceContext, project_root: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside-reqs"
+    write_files(outside, {"private.txt": "secret-package\n"})
+    (project_root / "requirements").symlink_to(outside, target_is_directory=True)
+    assert inspect_dependencies(context).sources == []

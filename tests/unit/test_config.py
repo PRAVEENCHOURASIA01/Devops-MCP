@@ -140,3 +140,24 @@ def test_settings_cannot_be_mutated_after_creation(project_dir: Path) -> None:
 def test_unknown_settings_are_rejected(project_dir: Path) -> None:
     with pytest.raises(ValidationError):
         ServerSettings.model_validate({"project_root": project_dir, "allow_shell": True})
+
+
+def test_parent_of_home_directory_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    users_dir = tmp_path / "Users"
+    home = users_dir / "someone"
+    home.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    error = expect_configuration_error(users_dir, {})
+    assert "home directory" in error.message
+
+
+def test_project_inside_home_directory_is_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    project = home / "code" / "app"
+    project.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    assert load_settings(project, environ={}).project_root == project.resolve()

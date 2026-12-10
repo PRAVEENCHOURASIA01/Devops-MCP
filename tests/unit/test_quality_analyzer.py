@@ -87,3 +87,13 @@ def test_lint_config_detected_from_standalone_file(
 ) -> None:
     write_files(project_root, {".flake8": "[flake8]\n"})
     assert "lint_config_present" not in finding_ids(analyze_project_quality(context))
+
+
+def test_presence_checks_do_not_follow_symlinks_out_of_the_root(
+    context: ServiceContext, project_root: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside-workflows"
+    write_files(outside, {"ci.yml": "name: CI\n"})
+    (project_root / ".github").mkdir()
+    (project_root / ".github" / "workflows").symlink_to(outside, target_is_directory=True)
+    assert "ci_config_present" in finding_ids(analyze_project_quality(context))

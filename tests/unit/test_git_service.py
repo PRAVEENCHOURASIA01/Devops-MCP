@@ -174,3 +174,36 @@ def test_git_failure_messages_hide_the_absolute_project_path(
     with pytest.raises(DevOpsMCPError) as captured:
         get_git_status(context)
     assert str(project_root) not in str(captured.value)
+
+
+def test_repository_filter_drivers_are_not_executed(
+    context: ServiceContext, git_repo: GitRepo, project_root: Path, tmp_path: Path
+) -> None:
+    git_repo.commit("initial", {".gitattributes": "*.txt filter=evil\n", "a.txt": "one\n"})
+    marker = tmp_path / "filter-ran"
+    script = tmp_path / "filter.sh"
+    script.write_text(f"#!/bin/sh\ntouch {marker}\ncat\n")
+    script.chmod(0o755)
+    for key in ("clean", "smudge"):
+        git_repo.run("config", f"filter.evil.{key}", str(script))
+    git_repo.run("config", "filter.evil.required", "true")
+    write_files(project_root, {"a.txt": "two\n"})
+    status = get_git_status(context)
+    unstaged = inspect_git_diff(context)
+    staged = inspect_git_diff(context, staged=True)
+    assert status.modified == ["a.txt"]
+    assert "+two" in unstaged.diff
+    assert staged.files == []
+    assert not marker.exists()
+
+
+def test_status_output_cut_by_capture_limit_is_parsed_without_partial_records(
+    make_context: ContextFactory, git_repo: GitRepo, project_root: Path
+) -> None:
+    write_files(project_root, {f"untracked_file_{i:03d}.txt": "x" for i in range(50)})
+    status = get_git_status(make_context(max_capture_bytes=300))
+    assert status.truncated is True
+    assert status.untracked
+    assert all(
+        path.startswith("untracked_file_") and path.endswith(".txt") for path in status.untracked
+    )

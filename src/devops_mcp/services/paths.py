@@ -1,6 +1,6 @@
 import os
 from collections.abc import Iterable
-from fnmatch import fnmatch
+from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
 from devops_mcp.config import ServerSettings
@@ -16,7 +16,9 @@ def describe_path_argument(raw_path: str) -> str:
 
 
 def matches_any(name: str, patterns: Iterable[str]) -> bool:
-    return any(fnmatch(name, pattern) for pattern in patterns)
+    """Match case-insensitively, because macOS and Windows filesystems usually are."""
+    folded_name = name.casefold()
+    return any(fnmatchcase(folded_name, pattern.casefold()) for pattern in patterns)
 
 
 class PathGuard:
@@ -60,6 +62,11 @@ class PathGuard:
                 f"Path {describe_path_argument(raw_path)} does not exist in the project.",
             )
         return canonical
+
+    def exists_inside(self, raw_path: str) -> bool:
+        """Report whether a path exists after resolution without leaving the root."""
+        canonical = (self.root / raw_path).resolve()
+        return canonical.is_relative_to(self.root) and canonical.exists()
 
     def relative(self, path: Path) -> str:
         relative_path = PurePosixPath(path.relative_to(self.root).as_posix())

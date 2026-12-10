@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -207,3 +208,28 @@ def test_search_rejects_invalid_arguments(
     context: ServiceContext, query: str, extensions: list[str] | None
 ) -> None:
     expect_error(ErrorCode.INVALID_ARGUMENT, search_codebase, context, query, extensions=extensions)
+
+
+def test_search_stops_at_total_byte_budget(
+    make_context: ContextFactory, project_root: Path
+) -> None:
+    write_files(project_root, {f"file{i}.txt": "needle " + "x" * 100 for i in range(10)})
+    result = search_codebase(make_context(max_search_bytes=350), "needle")
+    assert result.truncated is True
+    assert result.files_scanned == 3
+
+
+def test_file_vanishing_during_scan_does_not_crash(
+    context: ServiceContext, project_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_files(project_root, {"stable.py": "x", "vanishing.py": "y"})
+    original_stat = os.DirEntry.stat
+
+    def flaky_stat(entry: os.DirEntry[str], *, follow_symlinks: bool = True) -> os.stat_result:
+        if entry.name == "vanishing.py":
+            raise FileNotFoundError(entry.path)
+        return original_stat(entry, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(os.DirEntry, "stat", flaky_stat)
+    overview = inspect_project(context)
+    assert [entry.path for entry in overview.entries] == ["stable.py"]

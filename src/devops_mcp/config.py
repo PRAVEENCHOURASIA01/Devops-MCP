@@ -85,6 +85,8 @@ class ServerSettings(BaseModel):
     max_line_chars: int = Field(default=400, gt=0, le=10_000)
     max_diff_bytes: int = Field(default=200_000, gt=0, le=5_000_000)
     max_process_output_bytes: int = Field(default=100_000, gt=0, le=5_000_000)
+    max_capture_bytes: int = Field(default=10_000_000, gt=0, le=200_000_000)
+    max_search_bytes: int = Field(default=50_000_000, gt=0, le=1_000_000_000)
     git_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     default_test_timeout_seconds: float = Field(default=60.0, gt=0)
     max_test_timeout_seconds: float = Field(default=300.0, gt=0, le=3_600)
@@ -102,8 +104,10 @@ class ServerSettings(BaseModel):
             raise ValueError("project root is not a directory")
         if resolved_root == Path(resolved_root.anchor):
             raise ValueError("the filesystem root cannot be used as a project root")
-        if resolved_root == Path.home().resolve():
-            raise ValueError("the home directory cannot be used as a project root")
+        if Path.home().resolve().is_relative_to(resolved_root):
+            raise ValueError(
+                "the home directory or a directory containing it cannot be used as a project root"
+            )
         return resolved_root
 
     @field_validator("python_executable")

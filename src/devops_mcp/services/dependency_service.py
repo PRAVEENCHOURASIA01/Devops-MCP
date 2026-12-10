@@ -123,10 +123,11 @@ def parse_requirements(text: str, file_name: str, collector: DependencyCollector
 def discover_dependency_files(context: ServiceContext) -> list[tuple[str, DependencyFormat]]:
     root = context.guard.root
     candidates: list[tuple[str, DependencyFormat]] = []
-    if (root / "pyproject.toml").exists():
+    if context.guard.exists_inside("pyproject.toml"):
         candidates.append(("pyproject.toml", "pyproject"))
     requirement_paths = sorted(root.glob("requirements*.txt"))
-    requirement_paths += sorted((root / "requirements").glob("*.txt"))
+    if context.guard.exists_inside("requirements"):
+        requirement_paths += sorted((root / "requirements").glob("*.txt"))
     candidates += [(context.guard.relative(path), "requirements") for path in requirement_paths]
     return candidates
 

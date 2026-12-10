@@ -3,16 +3,20 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import IO, Literal
 
 from devops_mcp.errors import DevOpsMCPError, ErrorCode
 
 ExecutableName = Literal["git", "python"]
+KeepWindow = Literal["head", "tail"]
 
+READ_CHUNK_BYTES = 65_536
+READER_JOIN_SECONDS = 5.0
 INHERITED_ENVIRONMENT_KEYS = (
     "PATH",
     "HOME",
@@ -27,27 +31,65 @@ INHERITED_ENVIRONMENT_KEYS = (
 
 
 @dataclass(frozen=True)
+class CapturedOutput:
+    text: str
+    truncated: bool
+    total_bytes: int
+
+
+@dataclass(frozen=True)
 class ProcessResult:
     command: tuple[str, ...]
     exit_code: int | None
-    stdout: str
-    stderr: str
+    stdout: CapturedOutput
+    stderr: CapturedOutput
     duration_seconds: float
     timed_out: bool
 
 
-@dataclass(frozen=True)
-class TruncatedText:
-    text: str
-    truncated: bool
+class BoundedBuffer:
+    """Keeps at most limit bytes of a stream, from its start or its end, and counts the rest."""
+
+    def __init__(self, limit: int, keep: KeepWindow) -> None:
+        self.limit = limit
+        self.keep = keep
+        self.data = bytearray()
+        self.total_bytes = 0
+
+    def append(self, chunk: bytes) -> None:
+        self.total_bytes += len(chunk)
+        if self.keep == "head":
+            room = self.limit - len(self.data)
+            if room > 0:
+                self.data += chunk[:room]
+            return
+        self.data += chunk
+        overflow = len(self.data) - self.limit
+        if overflow > 0:
+            del self.data[:overflow]
+
+    def captured(self) -> CapturedOutput:
+        truncated = self.total_bytes > len(self.data)
+        errors = "ignore" if truncated else "replace"
+        return CapturedOutput(
+            text=bytes(self.data).decode("utf-8", errors=errors),
+            truncated=truncated,
+            total_bytes=self.total_bytes,
+        )
 
 
-def truncate_text(text: str, max_bytes: int, keep: Literal["head", "tail"]) -> TruncatedText:
-    encoded = text.encode("utf-8")
-    if len(encoded) <= max_bytes:
-        return TruncatedText(text, truncated=False)
-    window = encoded[:max_bytes] if keep == "head" else encoded[-max_bytes:]
-    return TruncatedText(window.decode("utf-8", errors="ignore"), truncated=True)
+def drain_stream(stream: IO[bytes], buffer: BoundedBuffer) -> None:
+    descriptor = stream.fileno()
+    while chunk := os.read(descriptor, READ_CHUNK_BYTES):
+        buffer.append(chunk)
+
+
+def start_reader(stream: IO[bytes] | None, buffer: BoundedBuffer) -> threading.Thread:
+    if stream is None:
+        raise RuntimeError("subprocess pipe was not created")
+    reader = threading.Thread(target=drain_stream, args=(stream, buffer), daemon=True)
+    reader.start()
+    return reader
 
 
 def minimal_environment(overrides: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -90,6 +132,8 @@ class ProcessRunner:
         *,
         cwd: Path,
         timeout_seconds: float,
+        capture_limit_bytes: int,
+        keep: KeepWindow = "head",
         environment_overrides: Mapping[str, str] | None = None,
     ) -> ProcessResult:
         command = (self.executable_path(name), *arguments)
@@ -109,18 +153,28 @@ class ProcessRunner:
             raise DevOpsMCPError(
                 ErrorCode.EXECUTABLE_NOT_FOUND, f"The {name} executable could not be started."
             ) from error
+        stdout_buffer = BoundedBuffer(capture_limit_bytes, keep)
+        stderr_buffer = BoundedBuffer(capture_limit_bytes, keep)
+        readers = [
+            start_reader(process.stdout, stdout_buffer),
+            start_reader(process.stderr, stderr_buffer),
+        ]
         timed_out = False
         try:
-            stdout_bytes, stderr_bytes = process.communicate(timeout=timeout_seconds)
+            process.wait(timeout=timeout_seconds)
         except subprocess.TimeoutExpired:
             timed_out = True
             terminate_process_group(process)
-            stdout_bytes, stderr_bytes = process.communicate()
+            process.wait()
+        for reader, stream in zip(readers, (process.stdout, process.stderr), strict=True):
+            reader.join(timeout=READER_JOIN_SECONDS)
+            if stream is not None and not reader.is_alive():
+                stream.close()
         return ProcessResult(
             command=command,
             exit_code=None if timed_out else process.returncode,
-            stdout=stdout_bytes.decode("utf-8", errors="replace"),
-            stderr=stderr_bytes.decode("utf-8", errors="replace"),
+            stdout=stdout_buffer.captured(),
+            stderr=stderr_buffer.captured(),
             duration_seconds=round(time.monotonic() - started, 3),
             timed_out=timed_out,
         )

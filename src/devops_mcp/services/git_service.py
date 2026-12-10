@@ -12,7 +12,7 @@ from devops_mcp.models import (
     StagedChangeKind,
 )
 from devops_mcp.services.context import ServiceContext
-from devops_mcp.services.process import ProcessResult, truncate_text
+from devops_mcp.services.process import KeepWindow, ProcessResult
 
 MAX_COMMITS = 50
 FIELD_SEPARATOR = "\x1f"
@@ -30,6 +30,8 @@ GIT_HARDENING_ARGUMENTS = (
 )
 GIT_ENVIRONMENT = {"GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"}
 DIFF_SAFETY_ARGUMENTS = ("--no-color", "--no-ext-diff", "--no-textconv", "--no-renames")
+FILTER_DRIVER_KEYS = ("clean", "smudge", "process")
+CONTENT_READING_COMMANDS = frozenset({"status", "diff", "log"})
 
 STAGED_CHANGE_KINDS: dict[str, StagedChangeKind] = {
     "A": "added",
@@ -41,12 +43,48 @@ STAGED_CHANGE_KINDS: dict[str, StagedChangeKind] = {
 }
 
 
-def run_git(context: ServiceContext, arguments: Sequence[str]) -> ProcessResult:
+def configured_filter_drivers(context: ServiceContext) -> list[str]:
+    """List filter driver names from Git config; reading config never runs them."""
+    result = run_git(context, ["config", "--name-only", "--get-regexp", r"^filter\."])
+    drivers = set()
+    for key in result.stdout.text.splitlines():
+        driver, _, _setting = key.removeprefix("filter.").rpartition(".")
+        if not driver:
+            continue
+        if "=" in driver:
+            raise DevOpsMCPError(
+                ErrorCode.GIT_COMMAND_FAILED,
+                "Refusing to run Git: a configured filter driver name cannot be disabled safely.",
+            )
+        drivers.add(driver)
+    return sorted(drivers)
+
+
+def filter_override_arguments(drivers: Sequence[str]) -> list[str]:
+    arguments: list[str] = []
+    for driver in drivers:
+        for key in FILTER_DRIVER_KEYS:
+            arguments += ["-c", f"filter.{driver}.{key}="]
+        arguments += ["-c", f"filter.{driver}.required=false"]
+    return arguments
+
+
+def run_git(
+    context: ServiceContext,
+    arguments: Sequence[str],
+    capture_limit_bytes: int | None = None,
+    keep: KeepWindow = "head",
+) -> ProcessResult:
+    overrides: list[str] = []
+    if arguments[0] in CONTENT_READING_COMMANDS:
+        overrides = filter_override_arguments(configured_filter_drivers(context))
     result = context.runner.run(
         "git",
-        [*GIT_HARDENING_ARGUMENTS, *arguments],
+        [*GIT_HARDENING_ARGUMENTS, *overrides, *arguments],
         cwd=context.guard.root,
         timeout_seconds=context.settings.git_timeout_seconds,
+        capture_limit_bytes=capture_limit_bytes or context.settings.max_capture_bytes,
+        keep=keep,
         environment_overrides=GIT_ENVIRONMENT,
     )
     if result.timed_out:
@@ -66,16 +104,23 @@ def require_success(context: ServiceContext, result: ProcessResult, action: str)
     if result.exit_code != 0:
         raise DevOpsMCPError(
             ErrorCode.GIT_COMMAND_FAILED,
-            f"git {action} failed: {safe_git_message(context, result.stderr)}",
+            f"git {action} failed: {safe_git_message(context, result.stderr.text)}",
         )
-    return result.stdout
+    return result.stdout.text
+
+
+def complete_records(output: str, truncated: bool) -> tuple[str, bool]:
+    """Drop a trailing record cut off by output capture so parsers never see half a record."""
+    if not truncated:
+        return output, False
+    return output[: output.rfind("\0") + 1], True
 
 
 def repository_prefix(context: ServiceContext) -> str:
     """Return the project root's path inside its repository, or raise if there is no repository."""
     result = run_git(context, ["rev-parse", "--is-inside-work-tree", "--show-prefix"])
-    lines = result.stdout.splitlines()
-    if result.exit_code != 0 and "not a git repository" in result.stderr.lower():
+    lines = result.stdout.text.splitlines()
+    if result.exit_code != 0 and "not a git repository" in result.stderr.text.lower():
         raise DevOpsMCPError(
             ErrorCode.NOT_A_GIT_REPOSITORY, "The project root is not inside a Git repository."
         )
@@ -132,7 +177,7 @@ class StatusCollector:
             self.add_path(self.deleted, path)
 
 
-def parse_status(output: str, prefix: str, max_paths: int) -> GitStatus:
+def parse_status(output: str, prefix: str, max_paths: int, output_truncated: bool) -> GitStatus:
     """Parse `git status --porcelain=v2 -z --branch` output."""
     headers: dict[str, str] = {}
     collector = StatusCollector(prefix, max_paths)
@@ -170,7 +215,7 @@ def parse_status(output: str, prefix: str, max_paths: int) -> GitStatus:
         deleted=collector.deleted,
         untracked=collector.untracked,
         conflicted=collector.conflicted,
-        truncated=collector.truncated,
+        truncated=collector.truncated or output_truncated,
     )
 
 
@@ -184,8 +229,11 @@ def parse_ahead_behind(value: str | None) -> tuple[int | None, int | None]:
 def get_git_status(context: ServiceContext) -> GitStatus:
     prefix = repository_prefix(context)
     arguments = ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--", "."]
-    output = require_success(context, run_git(context, arguments), "status")
-    return parse_status(output, prefix, context.settings.max_listed_paths)
+    result = run_git(context, arguments)
+    output, truncated = complete_records(
+        require_success(context, result, "status"), result.stdout.truncated
+    )
+    return parse_status(output, prefix, context.settings.max_listed_paths, truncated)
 
 
 def has_commits(context: ServiceContext) -> bool:
@@ -250,16 +298,17 @@ def inspect_git_diff(
     base_arguments = ["diff", *DIFF_SAFETY_ARGUMENTS, "--relative"]
     if staged:
         base_arguments.append("--cached")
-    numstat = require_success(
-        context, run_git(context, [*base_arguments, "--numstat", "-z"]), "diff"
+    numstat_result = run_git(context, [*base_arguments, "--numstat", "-z"])
+    numstat, numstat_truncated = complete_records(
+        require_success(context, numstat_result, "diff"), numstat_result.stdout.truncated
     )
-    patch = require_success(context, run_git(context, base_arguments), "diff")
+    patch_result = run_git(context, base_arguments, capture_limit_bytes=byte_limit)
+    patch = require_success(context, patch_result, "diff")
     files, files_truncated = parse_numstat(numstat, settings.max_listed_paths)
-    limited_patch = truncate_text(patch, byte_limit, keep="head")
     return GitDiff(
         staged=staged,
         files=files,
-        diff=limited_patch.text,
-        total_bytes=len(patch.encode("utf-8")),
-        truncated=limited_patch.truncated or files_truncated,
+        diff=patch,
+        total_bytes=patch_result.stdout.total_bytes,
+        truncated=patch_result.stdout.truncated or files_truncated or numstat_truncated,
     )

@@ -79,7 +79,7 @@ class WalkEntry:
 class WalkStats:
     skipped_excluded_dirs: set[str] = field(default_factory=set)
     skipped_symlinks: int = 0
-    unreadable_dirs: int = 0
+    unreadable_entries: int = 0
     truncated: bool = False
 
 
@@ -96,7 +96,7 @@ def walk_project(
             with os.scandir(directory) as iterator:
                 children = sorted(iterator, key=lambda entry: entry.name)
         except OSError:
-            stats.unreadable_dirs += 1
+            stats.unreadable_entries += 1
             continue
         subdirectories: list[tuple[Path, int]] = []
         for child in children:
@@ -117,8 +117,12 @@ def walk_project(
                 if depth + 1 < max_depth:
                     subdirectories.append((child_path, depth + 1))
             elif child.is_file(follow_symlinks=False):
+                try:
+                    size = child.stat(follow_symlinks=False).st_size
+                except OSError:
+                    stats.unreadable_entries += 1
+                    continue
                 visited += 1
-                size = child.stat(follow_symlinks=False).st_size
                 yield WalkEntry(child_path, "file", depth + 1, size)
         pending.extend(reversed(subdirectories))
 
@@ -307,12 +311,18 @@ def search_codebase(
     matches: list[SearchMatch] = []
     files_scanned = 0
     files_skipped = 0
+    bytes_read = 0
     truncated = False
     for entry in walk_project(context, context.guard.root, SEARCH_MAX_DEPTH, stats):
         if entry.kind != "file" or context.guard.is_blocked(entry.path):
             continue
         if extension_filter and entry.path.suffix.lower() not in extension_filter:
             continue
+        read_cost = min(entry.size_bytes or 0, settings.max_file_bytes)
+        if bytes_read + read_cost > settings.max_search_bytes:
+            truncated = True
+            break
+        bytes_read += read_cost
         try:
             text = load_text_file(context, entry.path)
         except DevOpsMCPError:

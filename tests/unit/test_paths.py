@@ -133,3 +133,12 @@ def test_reader_returns_one_byte_beyond_limit_to_detect_oversize(project_root: P
     path = project_root / "big.txt"
     path.write_text("x" * 50)
     assert len(read_regular_file_bytes(path, 10)) == 11
+
+
+@pytest.mark.parametrize("variant", [".ENV", ".Env", ".GIT/config", "Keys/ID_RSA", "cert.PEM"])
+def test_blocklist_is_case_insensitive(
+    context: ServiceContext, project_root: Path, variant: str
+) -> None:
+    write_files(project_root, {".env": "TOKEN=abc", ".git/config": "[core]", "keys/id_rsa": "k"})
+    write_files(project_root, {"cert.pem": "c"})
+    assert resolve_error(context, variant).code is ErrorCode.PATH_BLOCKED

@@ -64,7 +64,7 @@ def presence_check(
 
 
 def load_pyproject(context: ServiceContext) -> dict[str, Any] | None:
-    if not (context.guard.root / "pyproject.toml").exists():
+    if not context.guard.exists_inside("pyproject.toml"):
         return None
     text = load_text_file(context, context.guard.resolve("pyproject.toml"))
     return tomllib.loads(text)
@@ -111,16 +111,16 @@ def check_lint_config(context: ServiceContext) -> CheckOutcome:
 
 def check_ci_config(context: ServiceContext) -> CheckOutcome:
     workflows = context.guard.root / ".github" / "workflows"
-    if workflows.is_dir() and any(workflows.glob("*.y*ml")):
+    if context.guard.exists_inside(".github/workflows") and any(workflows.glob("*.y*ml")):
         return CheckOutcome(True, "Found GitHub Actions workflows in .github/workflows.")
-    found = next((path for path in CI_CONFIG_PATHS if (context.guard.root / path).exists()), None)
+    found = next((path for path in CI_CONFIG_PATHS if context.guard.exists_inside(path)), None)
     if found:
         return CheckOutcome(True, f"Found {found}.")
     return CheckOutcome(False, "No CI configuration was found.")
 
 
 def check_env_file_ignored(context: ServiceContext) -> CheckOutcome:
-    if not (context.guard.root / ".env").exists():
+    if not context.guard.exists_inside(".env"):
         return CheckOutcome(True, "No .env file at the project root.")
     try:
         gitignore = load_text_file(context, context.guard.resolve(".gitignore"))

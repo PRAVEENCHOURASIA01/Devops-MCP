@@ -1,3 +1,5 @@
+from typing import Literal
+
 from mcp.server import MCPServer
 
 from devops_mcp import __version__
@@ -8,6 +10,8 @@ from devops_mcp.services.context import ServiceContext
 from devops_mcp.tools import register_tools
 
 SERVER_NAME = "devops-mcp"
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+LOG_LEVELS: tuple[LogLevel, ...] = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 SERVER_INSTRUCTIONS = """DevOps MCP exposes one local project, fixed when the server starts.
 
 - All paths are relative to the project root. Paths outside it, secrets such as .env, and
@@ -21,7 +25,7 @@ SERVER_INSTRUCTIONS = """DevOps MCP exposes one local project, fixed when the se
 Start with generate_project_health_report or the project://overview resource."""
 
 
-def create_server(settings: ServerSettings) -> MCPServer:
+def create_server(settings: ServerSettings, log_level: LogLevel = "INFO") -> MCPServer:
     context = ServiceContext.from_settings(settings)
     server = MCPServer(
         name=SERVER_NAME,
@@ -29,6 +33,7 @@ def create_server(settings: ServerSettings) -> MCPServer:
         description="Local-first developer-environment tools for AI assistants.",
         version=__version__,
         instructions=SERVER_INSTRUCTIONS,
+        log_level=log_level,
     )
     register_tools(server, context)
     register_resources(server, context)

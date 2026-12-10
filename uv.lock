@@ -302,6 +302,8 @@ dependencies = [
     { name = "mcp" },
     { name = "packaging" },
     { name = "pydantic" },
+    { name = "starlette" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -317,6 +319,8 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0,<3" },
     { name = "packaging", specifier = ">=24" },
     { name = "pydantic", specifier = ">=2.12" },
+    { name = "starlette", specifier = ">=1.0" },
+    { name = "uvicorn", specifier = ">=0.30" },
 ]
 
 [package.metadata.requires-dev]

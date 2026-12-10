@@ -196,6 +196,32 @@ server's log line goes to stderr and does not affect the Inspector's output.
 The tool returned `isError: true`, for example `PATH_BLOCKED`. The Inspector reports that through
 its exit status; the server behaved correctly. Read the `content` text for the error code.
 
+## Dashboard
+
+### Double-clicking `Open Dashboard.command` does nothing or macOS refuses to open it
+
+macOS may block scripts from downloaded ZIP files. Right-click the file, choose Open, and confirm,
+or run `./open-dashboard.sh` from a terminal. This path has not been verified by the project.
+
+### "DevOps MCP needs uv, and it is not installed"
+
+Install uv from <https://docs.astral.sh/uv/getting-started/installation/>, then start the launcher
+again. The launcher also looks in `~/.local/bin`, `~/.cargo/bin`, and Homebrew's directories.
+
+### The dashboard opens on a port other than 8765
+
+Another program was using 8765, so the next free port was chosen. The terminal window prints the
+address. Pass `--port` to choose the first port to try.
+
+### "The dashboard server is not reachable"
+
+The window that started the dashboard was closed or stopped with Ctrl+C. Start it again.
+
+### "INVALID_CONFIGURATION: ... cannot be used as a project root"
+
+The project picker uses the same rules as `serve`: the folder must exist, and it cannot be the disk
+root, your home folder, or a folder that contains your home folder.
+
 ## Development
 
 ### `scripts/check_no_comments.py` fails

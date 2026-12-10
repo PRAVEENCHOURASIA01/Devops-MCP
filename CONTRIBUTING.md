@@ -42,6 +42,10 @@ a public API or an MCP tool, because MCP sends tool docstrings to the model as t
 Because suppression comments are not allowed, lint exceptions live in `pyproject.toml` under
 `[tool.ruff.lint.per-file-ignores]`, where they are visible and reviewed.
 
+The same rule applies to the dashboard's HTML, CSS, and JavaScript in `src/devops_mcp/ui/static/`.
+The script only parses Python, so reviewers check those files. Build page elements with the `h()`
+helper in `dom.js`, which uses text nodes; never assign `innerHTML`.
+
 ### Layering
 
 - `services/` holds the logic and does not import `mcp`. Services raise `DevOpsMCPError` with an

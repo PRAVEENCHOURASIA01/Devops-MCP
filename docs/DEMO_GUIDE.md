@@ -13,6 +13,7 @@ This guide shows DevOps MCP working, from a one-command terminal demo to connect
 | VS Code, Claude Code | **Not verified** |
 | MCP Inspector, command-line mode | Verified with Inspector 2.18.0 and Node.js 26 on macOS: listed 10 tools, 3 resources, 2 prompts; called tools, read a resource, rendered a prompt |
 | MCP Inspector, browser UI | **Not verified** |
+| Web dashboard (`devops-mcp ui`) | Verified on macOS in a Chromium-based browser: every page, both themes, mobile width, Ctrl+C cleanup. Other browsers and Finder double-click not verified |
 
 ## Prerequisites
 
@@ -20,6 +21,22 @@ This guide shows DevOps MCP working, from a one-command terminal demo to connect
 - `git` on your `PATH`.
 
 No Docker, database, cloud account, API key, or network access is needed after installation.
+
+## The dashboard, for showing people
+
+The easiest way to show the project to someone is the dashboard. Double-click `Open Dashboard.command`
+on macOS, run `./open-dashboard.sh` on Linux, or run `uv run devops-mcp ui`. A browser tab opens on a
+fresh copy of the sample project. A good order for a demo:
+
+1. **Overview.** Press *Run tests*: one test fails, because the sample has a planted bug.
+2. **Tools → Inspect Git diff → Unstaged changes.** The diff shows `most_common(n)` changed to
+   `most_common(n - 1)`.
+3. **Security lab → Run all attacks.** All eight hostile requests are refused, each with its error
+   code.
+4. **Live protocol.** Click any row to see the exact JSON-RPC message.
+5. **Connect an AI.** The configuration an AI app would use to launch the same server.
+
+Pages, design, and security controls: [DASHBOARD.md](DASHBOARD.md).
 
 ## 1. One-command terminal demo
 

@@ -113,6 +113,10 @@ These are accepted, documented risks rather than oversights.
   thread.
 - **HTTP mode has no authentication.** Any local process that can reach the loopback port can call
   the tools. Use stdio, the default, unless you need HTTP.
+- **The dashboard is a local web server.** It binds to loopback, rejects foreign `Host` and `Origin`
+  headers, and requires a key generated at launch, which stops websites from driving it. A program
+  already running as your user can read that key and use the dashboard, including its project picker
+  and test runs. See [DASHBOARD.md](DASHBOARD.md#security).
 - **Platform coverage.** Tested on macOS and Linux. Windows is untested: process-group termination
   falls back to killing only the direct child there.
 

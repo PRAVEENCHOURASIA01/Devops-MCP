@@ -11,6 +11,11 @@ and works with any MCP host. Nothing in it is specific to one AI vendor.
 AI host (Claude Desktop, VS Code, ...)  ──MCP over stdio──▶  devops-mcp  ──▶  one project directory
 ```
 
+It also ships a local **web dashboard** that runs the real server and shows every tool, resource,
+prompt, and JSON-RPC message in a browser, with no terminal needed after setup.
+
+![DevOps MCP dashboard](docs/images/dashboard-overview.jpg)
+
 ## Contents
 
 - [Why this exists](#why-this-exists)
@@ -19,6 +24,7 @@ AI host (Claude Desktop, VS Code, ...)  ──MCP over stdio──▶  devops-mc
 - [Technology stack](#technology-stack)
 - [What it exposes](#what-it-exposes)
 - [Quick start](#quick-start)
+- [Dashboard](#dashboard)
 - [Example tool calls](#example-tool-calls)
 - [Connecting an MCP host](#connecting-an-mcp-host)
 - [Configuration](#configuration)
@@ -160,6 +166,31 @@ uv run devops-mcp serve --project-root /path/to/your/project
 
 The process then waits for an MCP client on stdin. Logs go to stderr, because stdout carries the
 protocol.
+
+## Dashboard
+
+A browser page to see and control the server, for demos and for people who do not use a terminal.
+
+- **macOS:** double-click `Open Dashboard.command`.
+- **Linux:** run `./open-dashboard.sh`.
+- **Any terminal:** `uv run devops-mcp ui` (add `--project-root /path/to/project` to open your own).
+
+It opens `http://127.0.0.1:8765/` with a disposable copy of the sample project. The dashboard is an
+MCP client: it starts `devops-mcp serve` as a subprocess and speaks MCP to it over stdio, exactly as
+an AI app would.
+
+| Page | What you can do |
+| --- | --- |
+| Overview | See the project's health: files, languages, Git, tests, quality, dependencies |
+| Tools | Run any of the ten tools from forms generated from their JSON Schemas |
+| Resources, Prompts | Read the resources and render the prompts |
+| Live protocol | Watch every JSON-RPC message between the dashboard and the server |
+| Security lab | Fire eight hostile requests and watch each one get refused |
+| Connect an AI | Copy ready-made configuration for Claude Desktop, VS Code, or Claude Code |
+
+It listens on loopback only, rejects foreign `Host` and `Origin` headers, and requires a key that is
+generated at each launch. The first start needs internet access to download Python packages. Details,
+security notes, and what has been verified: [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
 ## Example tool calls
 
@@ -309,7 +340,7 @@ Details, the audit findings, and the residual risks: [docs/SECURITY.md](docs/SEC
 
 ```text
 src/devops_mcp/
-├── cli.py              Command line: serve, demo, client-config
+├── cli.py              Command line: serve, demo, client-config, ui
 ├── server.py           Builds the MCPServer and registers capabilities
 ├── config.py           ServerSettings: validated limits and policies
 ├── errors.py           ErrorCode and DevOpsMCPError
@@ -324,9 +355,11 @@ src/devops_mcp/
 │   ├── git_service.py  Hardened Git invocations and parsers
 │   ├── test_runner.py  pytest execution
 │   ├── dependency_service.py, quality_analyzer.py, health.py
+├── ui/                 Web dashboard: Starlette app, MCP session, wire log, static page
 ├── demo.py             Scripted stdio demo
 └── client_config.py    Host configuration snippets
 examples/sample_project/  Demo target
+Open Dashboard.command, open-dashboard.sh  Dashboard launchers
 scripts/check_no_comments.py  Enforces the no-comments rule
 tests/unit, tests/integration
 ```
@@ -359,6 +392,8 @@ Ubuntu and macOS with Python 3.11 and 3.13. See [CONTRIBUTING.md](CONTRIBUTING.m
 | HTTP DNS-rebinding protection | Verified manually (forged `Host` header returns 421) |
 | MCP Inspector (command-line mode) | Verified: discovery, tool calls, resource read, prompt rendering |
 | Claude Desktop, VS Code, Claude Code, MCP Inspector browser UI | **Not verified** |
+| Dashboard pages, themes, and mobile layout | Verified on macOS in a Chromium-based browser; other browsers not verified |
+| Dashboard launcher and clean shutdown | `open-dashboard.sh` verified on macOS; double-clicking in Finder not verified |
 
 ## Limitations
 
@@ -391,6 +426,7 @@ Ideas, not commitments. None of these are implemented.
 | [TOOL_REFERENCE.md](docs/TOOL_REFERENCE.md) | Every tool, resource, and prompt in detail |
 | [SECURITY.md](docs/SECURITY.md) | Threat model, controls, audit findings, residual risk |
 | [DEMO_GUIDE.md](docs/DEMO_GUIDE.md) | Demo walkthrough and host setup |
+| [DASHBOARD.md](docs/DASHBOARD.md) | The web dashboard: pages, design, security, verification |
 | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Symptoms, causes, and fixes |
 | [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) | Choices made and alternatives rejected |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow and rules |

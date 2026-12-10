@@ -173,8 +173,8 @@ with the SDK's generic message.
 
 Unit tests per service using real temporary directories and real Git repositories; in-process MCP
 client tests for discovery, schemas, annotations, and error mapping; a real stdio subprocess test;
-and an end-to-end demo test. Security tests are written as attacks. The suite has 188 tests with
-96% branch coverage at the last measurement. See [ARCHITECTURE.md](ARCHITECTURE.md#testing-strategy).
+and an end-to-end demo test. Security tests are written as attacks. The suite has 217 tests with
+94% branch coverage, measured with coverage.py after the dashboard was added. See [ARCHITECTURE.md](ARCHITECTURE.md#testing-strategy).
 
 ### Security decisions
 

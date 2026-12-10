@@ -171,6 +171,21 @@ shared files.
 
 In stdio mode stdout is reserved for JSON-RPC, so all logging goes to stderr.
 
+## Dashboard
+
+`devops-mcp ui` adds a browser front end without changing the server. It is an MCP client:
+
+```text
+Page (static JS) ──HTTP /api/*──▶ ui/app.py ──▶ ui/session.py (mcp.Client)
+                                                     │ RecordingTransport ─▶ WireLog
+                                                     ▼
+                                      devops-mcp serve (subprocess, stdio)
+```
+
+`DashboardSession` holds the client open in a background task, so one server process serves many
+page actions, and switching projects stops one subprocess and starts another. Details:
+[DASHBOARD.md](DASHBOARD.md).
+
 ## Testing strategy
 
 | Level | Location | What it proves |
@@ -178,6 +193,7 @@ In stdio mode stdout is reserved for JSON-RPC, so all logging goes to stderr.
 | Unit | `tests/unit/` | Each service against real temporary directories and real Git repositories |
 | In-process MCP | `tests/integration/test_mcp_server.py` | Discovery, schemas, annotations, error mapping through the SDK `Client` |
 | Subprocess stdio | `tests/integration/test_stdio_transport.py` | The installed entry point works over a real pipe |
+| Dashboard | `tests/integration/test_dashboard.py` | The web API's guards, a live stdio session, wire recording, project switching, cleanup |
 | End to end | `tests/integration/test_demo.py` | The full demo, including test execution, passes and cleans up |
 
 Security tests are written as attacks: traversal strings, symlinks out of the root, case variants of

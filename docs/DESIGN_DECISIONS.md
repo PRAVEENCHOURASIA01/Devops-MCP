@@ -214,6 +214,25 @@ linters and includes the Bandit security rules (`S`); strict mypy catches `None`
 parsers. Tests use real temporary Git repositories because mocking Git would hide exactly the
 behaviours (configuration, output formats, hooks) that matter for security.
 
+## 23. A dashboard that is a real MCP client
+
+**Decision:** `devops-mcp ui` serves a local page through Starlette and Uvicorn. Behind it, one
+`mcp.Client` talks to a `devops-mcp serve` subprocess over stdio, and a transport wrapper records
+every JSON-RPC message for the Live protocol page.
+
+**Alternatives:** call the service functions directly from the web server; connect to the server
+in-process; build the page with React and a bundler.
+
+**Why:** a dashboard that skips MCP would show the services, not the protocol, and could drift from
+what AI hosts see. Using the stdio subprocess means the page exercises exactly the path Claude
+Desktop uses, and the recorded messages are the real wire traffic. The page is plain JavaScript
+modules with no build step, so it needs no Node.js, works offline, and adds no npm supply chain.
+Starlette and Uvicorn were already installed by the MCP SDK, so the lockfile gained no packages.
+
+**Cost:** a second process and a local web server. The web server is a new attack surface, handled by
+binding to loopback, checking `Host` and `Origin`, and requiring a per-launch key; see
+[DASHBOARD.md](DASHBOARD.md#security).
+
 ## Rejected ideas
 
 | Idea | Why not |
@@ -224,3 +243,5 @@ behaviours (configuration, output formats, hooks) that matter for security.
 | Running `pip install` for missing dependencies | Executes arbitrary package code and needs the network; explicitly excluded |
 | Multiple projects per server | One root per process keeps the boundary obvious; run several servers instead |
 | Docker sandbox built in | Adds a heavy dependency; documented as the way to isolate test execution instead |
+| A React or Vite dashboard | Needs Node.js and an npm dependency tree for a page that plain modules handle; conflicts with offline use |
+| A dashboard reachable from other machines | It can run project tests and read project files; it binds to loopback only, with no option to change it |

@@ -8,6 +8,7 @@ from devops_mcp.config import ServerSettings, load_settings
 from devops_mcp.demo import run_demo
 from devops_mcp.errors import DevOpsMCPError
 from devops_mcp.server import LOG_LEVELS, create_server
+from devops_mcp.ui.runner import DEFAULT_PORT, run_dashboard
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 PROJECT_ROOT_HELP = "Project directory to expose. Defaults to DEVOPS_MCP_PROJECT_ROOT."
@@ -33,6 +34,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     client_config.add_argument("--project-root", help=PROJECT_ROOT_HELP)
     client_config.add_argument("--client", choices=CLIENT_NAMES, default="claude-desktop")
+    ui = commands.add_parser("ui", help="Open the local web dashboard in a browser.")
+    ui.add_argument("--project-root", help="Project to open. Defaults to a sample project copy.")
+    ui.add_argument("--port", type=int, default=DEFAULT_PORT, help="First loopback port to try.")
+    ui.add_argument("--no-browser", action="store_true", help="Do not open a browser window.")
     return parser
 
 
@@ -81,4 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_demo(keep=arguments.keep)
     if arguments.command == "client-config":
         return print_client_config(arguments)
+    if arguments.command == "ui":
+        return run_dashboard(
+            arguments.project_root, port=arguments.port, open_browser=not arguments.no_browser
+        )
     return serve(arguments)

@@ -46,8 +46,9 @@ DEFAULT_EXCLUDED_DIR_PATTERNS: frozenset[str] = frozenset(
     }
 )
 
-DEFAULT_BLOCKED_FILE_PATTERNS: frozenset[str] = frozenset(
+DEFAULT_BLOCKED_PATH_PATTERNS: frozenset[str] = frozenset(
     {
+        ".git",
         ".env",
         ".env.*",
         "*.pem",
@@ -65,7 +66,7 @@ DEFAULT_BLOCKED_FILE_PATTERNS: frozenset[str] = frozenset(
     }
 )
 
-PATTERN_FIELDS: frozenset[str] = frozenset({"excluded_dir_patterns", "blocked_file_patterns"})
+PATTERN_FIELDS: frozenset[str] = frozenset({"excluded_dir_patterns", "blocked_path_patterns"})
 
 
 class ServerSettings(BaseModel):
@@ -79,7 +80,8 @@ class ServerSettings(BaseModel):
     max_tree_entries: int = Field(default=2_000, gt=0, le=50_000)
     max_tree_depth: int = Field(default=8, gt=0, le=32)
     max_search_results: int = Field(default=200, gt=0, le=5_000)
-    max_search_files: int = Field(default=5_000, gt=0, le=100_000)
+    max_scanned_files: int = Field(default=5_000, gt=0, le=100_000)
+    max_listed_paths: int = Field(default=500, gt=0, le=10_000)
     max_line_chars: int = Field(default=400, gt=0, le=10_000)
     max_diff_bytes: int = Field(default=200_000, gt=0, le=5_000_000)
     max_process_output_bytes: int = Field(default=100_000, gt=0, le=5_000_000)
@@ -87,7 +89,7 @@ class ServerSettings(BaseModel):
     default_test_timeout_seconds: float = Field(default=60.0, gt=0)
     max_test_timeout_seconds: float = Field(default=300.0, gt=0, le=3_600)
     excluded_dir_patterns: frozenset[str] = DEFAULT_EXCLUDED_DIR_PATTERNS
-    blocked_file_patterns: frozenset[str] = DEFAULT_BLOCKED_FILE_PATTERNS
+    blocked_path_patterns: frozenset[str] = DEFAULT_BLOCKED_PATH_PATTERNS
 
     @field_validator("project_root")
     @classmethod
@@ -112,7 +114,7 @@ class ServerSettings(BaseModel):
             raise ValueError("python executable does not exist or is not executable")
         return executable
 
-    @field_validator("excluded_dir_patterns", "blocked_file_patterns")
+    @field_validator("excluded_dir_patterns", "blocked_path_patterns")
     @classmethod
     def _validate_patterns(cls, value: frozenset[str]) -> frozenset[str]:
         for pattern in value:

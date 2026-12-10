@@ -362,7 +362,7 @@ requests.
 ## Reproducing the capture
 
 The capture used a proxy that copies each line between client and server to a log file. To look at
-traffic interactively, use the MCP Inspector (needs Node.js, see the demo guide), or send lines by
+traffic interactively, use the MCP Inspector (needs Node.js; commands in the demo guide), or send lines by
 hand:
 
 ```bash

@@ -184,6 +184,18 @@ Something in this environment differs from the tested setup, for example a globa
 that changes output. Run the demo with `--keep` and inspect the project it leaves behind. Please
 report it with the full output.
 
+## MCP Inspector
+
+### `Invalid log level: ERROR`
+
+The Inspector parsed `--log-level` as its own option. Remove it from the server arguments; the
+server's log line goes to stderr and does not affect the Inspector's output.
+
+### The Inspector exits with status 5 after a tool call
+
+The tool returned `isError: true`, for example `PATH_BLOCKED`. The Inspector reports that through
+its exit status; the server behaved correctly. Read the `content` text for the error code.
+
 ## Development
 
 ### `scripts/check_no_comments.py` fails

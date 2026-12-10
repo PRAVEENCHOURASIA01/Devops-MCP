@@ -222,9 +222,9 @@ questions about the design:
 ### Implemented versus future
 
 Everything in the README's tool, resource, and prompt tables is implemented and tested. Everything in
-the README's roadmap is not implemented. Host integrations (Claude Desktop, VS Code, Claude Code, MCP
-Inspector) are documented but **not verified** in those applications; the verified client is the
-official SDK client over real stdio.
+the README's roadmap is not implemented. Host integrations (Claude Desktop, VS Code, Claude Code) and the
+MCP Inspector's browser UI are documented but **not verified**. The verified clients are the official
+SDK client over real stdio and the MCP Inspector in command-line mode.
 
 ### What production or enterprise use would require
 

@@ -352,12 +352,13 @@ Ubuntu and macOS with Python 3.11 and 3.13. See [CONTRIBUTING.md](CONTRIBUTING.m
 | Claim | Status |
 | --- | --- |
 | Test suite passes on Python 3.11, 3.12, 3.13 | Verified locally on macOS (Apple Silicon) |
-| Linux | Configured in CI; depends on the first CI run |
+| Linux | Verified in GitHub Actions: lint, type check, and tests on Ubuntu with Python 3.11 and 3.13 |
 | Windows | **Not supported or tested**. Process-group handling and `O_NOFOLLOW` are POSIX features |
 | End-to-end demo over stdio | Verified, including from a fresh copy with an empty uv cache |
 | Protocol `2026-07-28` and the legacy `initialize` handshake | Verified with raw JSON-RPC over stdio |
 | HTTP DNS-rebinding protection | Verified manually (forged `Host` header returns 421) |
-| Claude Desktop, VS Code, Claude Code, MCP Inspector | **Not verified** in the host applications |
+| MCP Inspector (command-line mode) | Verified: discovery, tool calls, resource read, prompt rendering |
+| Claude Desktop, VS Code, Claude Code, MCP Inspector browser UI | **Not verified** |
 
 ## Limitations
 

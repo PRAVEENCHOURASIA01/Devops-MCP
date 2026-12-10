@@ -7,11 +7,12 @@ This guide shows DevOps MCP working, from a one-command terminal demo to connect
 | Path | Status |
 | --- | --- |
 | `devops-mcp demo` (terminal, no MCP host needed) | Verified on macOS (Apple Silicon), Python 3.12, from a fresh copy with an empty uv cache |
-| Automated tests on Python 3.11, 3.12, 3.13 | Verified locally on macOS; CI runs Ubuntu and macOS |
+| Automated tests on Python 3.11, 3.12, 3.13 | Verified locally on macOS; GitHub Actions passed on Ubuntu and macOS with Python 3.11 and 3.13 |
 | Streamable HTTP mode with DNS-rebinding protection | Verified manually (a forged `Host` header gets HTTP 421) |
 | Claude Desktop | **Not yet verified**: configuration below follows the documented format |
 | VS Code, Claude Code | **Not verified** |
-| MCP Inspector | **Not verified**: requires Node.js, which was not installed on the test machine |
+| MCP Inspector, command-line mode | Verified with Inspector 2.18.0 and Node.js 26 on macOS: listed 10 tools, 3 resources, 2 prompts; called tools, read a resource, rendered a prompt |
+| MCP Inspector, browser UI | **Not verified** |
 
 ## Prerequisites
 
@@ -196,16 +197,54 @@ Claude Code (prints a `claude mcp add` command to run yourself):
 uv run devops-mcp client-config --project-root /absolute/path/to/project --client claude-code
 ```
 
-## 4. MCP Inspector (unverified, requires Node.js)
+## 4. MCP Inspector (requires Node.js)
 
-The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is a browser UI for calling
-tools by hand:
+The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is the MCP project's testing
+tool. `npx` downloads it from npm on first use. Run these from the repository root.
+
+### Command-line mode (verified)
+
+Each command starts the server, performs one request, prints JSON, and exits:
+
+```bash
+npx -y @modelcontextprotocol/inspector --cli "$(pwd)/.venv/bin/python" -m devops_mcp serve --project-root /absolute/path/to/project --method tools/list
+```
+
+```bash
+npx -y @modelcontextprotocol/inspector --cli "$(pwd)/.venv/bin/python" -m devops_mcp serve --project-root /absolute/path/to/project --method tools/call --tool-name get_recent_commits --tool-arg limit=2
+```
+
+```bash
+npx -y @modelcontextprotocol/inspector --cli "$(pwd)/.venv/bin/python" -m devops_mcp serve --project-root /absolute/path/to/project --method resources/read --uri project://config
+```
+
+```bash
+npx -y @modelcontextprotocol/inspector --cli "$(pwd)/.venv/bin/python" -m devops_mcp serve --project-root /absolute/path/to/project --method prompts/get --prompt-name review_project
+```
+
+Results observed against a project left by `devops-mcp demo --keep`:
+
+| Request | Result |
+| --- | --- |
+| `tools/list` | 10 tools |
+| `resources/list` / `prompts/list` | 3 resources / 2 prompts |
+| `get_recent_commits` with `limit=2` | `2afef8f Add text statistics functions with tests`, `9933201 Initial project scaffold` |
+| `read_project_file` with `path=../../etc/passwd` | `isError: true`, `PATH_OUTSIDE_ROOT`; the Inspector itself exits with status 5 |
+| `run_project_tests` | `failed`, `1 failed, 4 passed` |
+| `resources/read project://config` | Configuration JSON |
+| `prompts/get review_project` | The review prompt text |
+
+Do not add `--log-level` to these commands: the Inspector treats it as its own option and rejects
+`ERROR`. The server's informational log line goes to stderr and does not affect the result.
+
+### Browser UI (not verified)
+
+Without `--cli`, the same command opens a browser interface where you can connect, open **Tools**,
+and call `inspect_project`:
 
 ```bash
 npx @modelcontextprotocol/inspector "$(pwd)/.venv/bin/python" -m devops_mcp serve --project-root /absolute/path/to/project
 ```
-
-In the UI, connect, open **Tools**, and call `inspect_project`.
 
 ## 5. Streamable HTTP mode
 
